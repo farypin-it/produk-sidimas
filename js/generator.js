@@ -175,7 +175,18 @@ function buildDocxFromDataObj(zip, dataObj, templateName, sKop) {
     const baRefDate = dataObj.baTanggal || dataObj.inpTglSaja || '';
     tags['BA_HARI'] = dataObj.baHari || (baRefDate && typeof formatHariIndo === 'function' ? formatHariIndo(baRefDate) : '') || '';
     tags['BA_TANGGAL_INDO'] = dataObj.baTanggalIndo || (baRefDate && typeof formatTglIndo === 'function' ? formatTglIndo(baRefDate) : '') || (tags['TANGGAL_SAJA'] || '');
+    tags['BA_WAKTU'] = dataObj.baWaktu || '09.00 WIB s.d. Selesai';
     tags['BA_TEMPAT'] = dataObj.baTempat || sKop.nama_sekolah || '';
+    const baModeResolved = dataObj.baMode || ((dataObj.baP2Nama && String(dataObj.baP2Nama).trim()) ? 'dua_pihak' : 'rapat');
+    tags['baModeRapat'] = (baModeResolved === 'rapat');
+    tags['baModeDuaPihak'] = (baModeResolved !== 'rapat');
+    tags['BA_AGENDA'] = dataObj.baAgenda || dataObj.baJudul || '';
+    tags['BA_PIMPINAN_RAPAT'] = dataObj.baPimpinanRapat || tags['TTD_NAMA'] || '';
+    tags['BA_NOTULIS'] = dataObj.baNotulis || '';
+    tags['BA_NOTULIS_NIP'] = dataObj.baNotulisNip || '';
+    tags['BA_NOTULIS_NIP_LINE'] = (dataObj.baNotulisNip && String(dataObj.baNotulisNip).trim()) ? ('NIP. ' + String(dataObj.baNotulisNip).trim()) : '';
+    tags['baAdaNotulis'] = Boolean(dataObj.baNotulis && String(dataObj.baNotulis).trim());
+    tags['BA_PESERTA'] = dataObj.baPeserta || 'Dewan Guru dan Tenaga Kependidikan';
     tags['BA_P1_NAMA'] = dataObj.baP1Nama || tags['TTD_NAMA'] || '';
     tags['BA_P1_NIP'] = dataObj.baP1Nip || tags['TTD_NIP'] || '';
     tags['BA_P1_JABATAN'] = dataObj.baP1Jabatan || 'Kepala Sekolah';
@@ -186,15 +197,17 @@ function buildDocxFromDataObj(zip, dataObj, templateName, sKop) {
     tags['KUASA_PEMBERI_NAMA'] = dataObj.kuasaPemberiNama || tags['TTD_NAMA'] || '';
     tags['KUASA_PEMBERI_NIP'] = dataObj.kuasaPemberiNip || tags['TTD_NIP'] || '';
     tags['KUASA_PEMBERI_JABATAN'] = dataObj.kuasaPemberiJabatan || 'Kepala Sekolah';
-    tags['KUASA_PEMBERI_ALAMAT'] = dataObj.kuasaPemberiAlamat || sKop.nama_sekolah || '';
+    tags['KUASA_PEMBERI_UNIT_KERJA'] = dataObj.kuasaPemberiUnitKerja || sKop.nama_sekolah || '';
+    tags['KUASA_PEMBERI_ALAMAT'] = dataObj.kuasaPemberiAlamat || sKop.alamat_sekolah || '';
     tags['KUASA_PENERIMA_NAMA'] = dataObj.kuasaPenerimaNama || '';
     tags['KUASA_PENERIMA_NIP'] = dataObj.kuasaPenerimaNip || '-';
     tags['KUASA_PENERIMA_JABATAN'] = dataObj.kuasaPenerimaJabatan || '';
-    tags['KUASA_PENERIMA_ALAMAT'] = dataObj.kuasaPenerimaAlamat || sKop.nama_sekolah || '';
+    tags['KUASA_PENERIMA_UNIT_KERJA'] = dataObj.kuasaPenerimaUnitKerja || sKop.nama_sekolah || '';
+    tags['KUASA_PENERIMA_ALAMAT'] = dataObj.kuasaPenerimaAlamat || sKop.alamat_sekolah || '';
     tags['KUASA_KEPERLUAN'] = dataObj.kuasaKeperluan || '';
     if (typeof formatTglIndo === 'function' && dataObj.spmtTglMulai) {
         tags['SPMT_TGL_MULAI'] = formatTglIndo(dataObj.spmtTglMulai);
-        tags['SPMT_TGL_SELESAI'] = formatTglIndo(dataObj.spmtTglSelesai);
+        tags['SPMT_TGL_SELESAI'] = dataObj.spmtTglSelesai ? formatTglIndo(dataObj.spmtTglSelesai) : 'Sekarang / Seterusnya';
         tags['SPMT_TGL_RENTANG'] = formatRentangTglIndo(dataObj.spmtTglMulai, dataObj.spmtTglSelesai);
         tags['SPMT_HARI_RENTANG'] = formatHariRentangIndo(dataObj.spmtTglMulai, dataObj.spmtTglSelesai);
         tags['SPMT_HARI_MULAI'] = formatHariIndo(dataObj.spmtTglMulai);
@@ -792,7 +805,7 @@ function stampQrIntoRenderedTtdXml(xmlStr, qrDrawXml, fallbackSignerName) {
 
     // Fallback untuk DOCX yang sudah pernah dirender: cari paragraf jabatan TTD terakhir (termasuk run terpecah oleh <w:proofErr>)
     const paraRegex = /<w:p\b[^>]*>(?:(?!<\/w:p>).)*<\/w:p>/g;
-    const jabatanTextRe = /^(?:(?:a\.n\.?\s*)?(?:Pihak\s+Pertama\s*\/\s*)?Kepala\s+Sekolah|Pihak\s+Pertama|Pemberi\s+Kuasa)[,:]?$/i;
+    const jabatanTextRe = /^(?:(?:a\.n\.?\s*)?(?:Pihak\s+Pertama\s*\/\s*)?Kepala\s+Sekolah(?:\s*\/\s*Pimpinan\s+Rapat)?|Pihak\s+Pertama|Pemberi\s+Kuasa)[,:]?$/i;
     let lastMatch = null;
     let m;
     while ((m = paraRegex.exec(out)) !== null) {
@@ -1015,12 +1028,17 @@ function gantiFormSurat() {
             } else if (aid === '#box-berita-acara') {
                 if (!$('#inBaP1Nama').val() && set.kepsek_nama) $('#inBaP1Nama').val(set.kepsek_nama);
                 if (!$('#inBaP1Nip').val() && set.kepsek_nip) $('#inBaP1Nip').val(set.kepsek_nip);
+                if (!$('#inBaPimpinanRapat').val() && set.kepsek_nama) $('#inBaPimpinanRapat').val(set.kepsek_nama);
                 const baPlace = $('#box-berita-acara input[name="baTempat"]');
                 if (!baPlace.val() && set.nama_sekolah) baPlace.val(set.nama_sekolah);
+                if (typeof toggleModeBeritaAcara === 'function') toggleModeBeritaAcara(false);
             } else if (aid === '#box-kuasa') {
                 if (!$('#inKuasaPemberiNama').val() && set.kepsek_nama) $('#inKuasaPemberiNama').val(set.kepsek_nama);
                 if (!$('#inKuasaPemberiNip').val() && set.kepsek_nip) $('#inKuasaPemberiNip').val(set.kepsek_nip);
-                if (!$('#inKuasaPemberiAlamat').val() && set.nama_sekolah) $('#inKuasaPemberiAlamat').val(set.nama_sekolah + (set.alamat_sekolah ? ' — ' + set.alamat_sekolah : ''));
+                if (!$('#inKuasaPemberiUnitKerja').val() && set.nama_sekolah) $('#inKuasaPemberiUnitKerja').val(set.nama_sekolah);
+                if (!$('#inKuasaPemberiAlamat').val() && set.alamat_sekolah) $('#inKuasaPemberiAlamat').val(set.alamat_sekolah);
+                if (!$('#inKuasaPenerimaUnitKerja').val() && set.nama_sekolah) $('#inKuasaPenerimaUnitKerja').val(set.nama_sekolah);
+                if (!$('#inKuasaPenerimaAlamat').val() && set.alamat_sekolah) $('#inKuasaPenerimaAlamat').val(set.alamat_sekolah);
             }
         } catch (_) { }
     }
@@ -1306,33 +1324,69 @@ function applyPresetRekomendasi(key) {
     }
 }
 
+function toggleModeBeritaAcara(triggerPreview = true) {
+    const $box = $('#box-berita-acara');
+    if (!$box.length || $box.hasClass('d-none')) return;
+    const mode = $('input[name="baMode"]:checked').val() || 'rapat';
+    const isDuaPihak = (mode === 'dua_pihak');
+
+    $('#baAreaRapat')
+        .toggleClass('hide', isDuaPihak)
+        .find('input, textarea, select').prop('disabled', isDuaPihak);
+    $('#baAreaDuaPihak')
+        .toggleClass('hide', !isDuaPihak)
+        .find('input, textarea, select').prop('disabled', !isDuaPihak);
+    $('#lblBaUraian').text(isDuaPihak ? 'Uraian Serah Terima / Kesepakatan (Pihak I & II)' : 'Hasil / Keputusan Rapat');
+
+    if (triggerPreview && typeof updateLiveSuratPreview === 'function') {
+        updateLiveSuratPreview();
+    }
+}
+
 function applyPresetBeritaAcara(key) {
     const map = {
         serah_terima_barang: {
+            mode: 'dua_pihak',
             judul: 'SERAH TERIMA BARANG / INVENTARIS SEKOLAH',
             uraian: 'Pihak Pertama menyerahkan barang / sarana inventaris sekolah kepada Pihak Kedua dalam kondisi baik, lengkap, dan sesuai daftar rincian untuk dimanfaatkan dalam menunjang kegiatan pendidikan.'
         },
         rapat_sekolah: {
+            mode: 'rapat',
             judul: 'PELAKSANAAN RAPAT DEWAN GURU DAN TENAGA KEPENDIDIKAN',
-            uraian: 'Telah dilaksanakan rapat koordinasi dewan guru membahas program kerja sekolah, pembelajaran, dan agenda semester berjalan dengan menghasilkan keputusan mufakat sebagaimana tercatat dalam notulen.'
+            agenda: 'Rapat koordinasi dewan guru pembahasan program kerja, pembagian tugas, dan evaluasi kegiatan belajar mengajar',
+            peserta: 'Kepala Sekolah, Dewan Guru, Komite Sekolah, dan Staf Tata Usaha',
+            uraian: 'Rapat berlangsung lancar dan menghasilkan kesepakatan bersama antara lain: pembagian tugas mengajar, jadwal evaluasi pembelajaran, serta tindak lanjut program kerja sekolah semester berjalan.'
         },
         ujian_sekolah: {
+            mode: 'rapat',
             judul: 'PELAKSANAAN UJIAN / ASESMEN SEKOLAH',
-            uraian: 'Telah dilaksanakan kegiatan Asesmen / Ujian Sekolah bertempat di satuan pendidikan dengan tertib, lancar, aman, dan sesuai tata tertib serta jadwal pengawasan yang telah ditetapkan.'
+            agenda: 'Pelaksanaan dan evaluasi Asesmen / Ujian Sekolah tingkat satuan pendidikan',
+            peserta: 'Panitia Ujian, Pengawas Ruang, Proktor, dan Teknisi',
+            uraian: 'Seluruh rangkaian Asesmen / Ujian Sekolah telah dilaksanakan dengan tertib, lancar, aman, dan sesuai tata tertib serta jadwal pengawasan yang ditetapkan tanpa kendala berarti.'
         },
         sertijab: {
+            mode: 'dua_pihak',
             judul: 'SERAH TERIMA JABATAN / TUGAS TAMBAHAN',
             uraian: 'Pihak Pertama dan Pihak Kedua telah melaksanakan serah terima tugas tambahan/jabatan pengelolaan sekolah beserta dokumen dan arsip pertanggungjawabannya.'
         },
         pemusnahan: {
+            mode: 'rapat',
             judul: 'PENGHAPUSAN / PEMUSNAHAN ARSIP DAN BARANG INVENTARIS',
-            uraian: 'Telah dilaksanakan pemeriksaan serta penghapusan / pemusnahan berkas/barang yang telah habis masa retensi atau rusak berat sesuai ketentuan peraturan perundang-undangan yang berlaku.'
+            agenda: 'Pemeriksaan dan pemusnahan arsip / barang inventaris yang telah habis masa retensi atau rusak berat',
+            peserta: 'Tim Pemeriksa / Penghapusan Aset Sekolah dan Saksi-Saksi',
+            uraian: 'Tim telah melakukan pemeriksaan fisik serta pencatatan barang/arsip yang dihapuskan sebagaimana daftar terlampir sesuai ketentuan peraturan perundang-undangan yang berlaku.'
         }
     };
     const item = map[key];
     if (!item) return;
+    if (item.mode) {
+        $(`input[name="baMode"][value="${item.mode}"]`).prop('checked', true);
+    }
     $('#inBaJudul').val(item.judul);
+    if (item.agenda !== undefined) $('#inBaAgenda').val(item.agenda);
+    if (item.peserta !== undefined) $('#inBaPeserta').val(item.peserta);
     $('#txtBaUraian').val(item.uraian);
+    toggleModeBeritaAcara(false);
     if (typeof updateLiveSuratPreview === 'function') updateLiveSuratPreview();
 }
 
