@@ -16,6 +16,35 @@ let activeEditingKendaliId = null; // Menyimpan ID naskah kendali yang sedang da
 
 // --- 1. PERSISTENSI & LOAD DATA KENDALI SURAT ---
 
+function getKendaliStorageKey() {
+    if (typeof isElectron !== 'undefined' && isElectron) {
+        return 'sidimas_kendali_surat_desktop';
+    }
+    const tenantOrApi = (typeof API_URL !== 'undefined' && API_URL && String(API_URL).trim())
+        ? String(API_URL).trim()
+        : ((typeof localStorage !== 'undefined' && localStorage.getItem('sidimas_active_tenant')) || 'default');
+    return 'sidimas_kendali_surat_' + encodeURIComponent(tenantOrApi);
+}
+
+function persistKendaliCacheToStorage(rows) {
+    const key = getKendaliStorageKey();
+    try {
+        localStorage.removeItem('sidimas_kendali_surat'); // Bersihkan cache global lama agar tidak bocor lintas sekolah
+    } catch (_) { }
+    try {
+        localStorage.setItem(key, JSON.stringify(rows || []));
+    } catch (e) {
+        try {
+            const safeRows = (rows || []).map(r => {
+                const copy = { ...r };
+                if (copy.fileUrl && copy.fileUrl.length > 50000) delete copy.fileUrl;
+                return copy;
+            });
+            localStorage.setItem(key, JSON.stringify(safeRows));
+        } catch (e2) { }
+    }
+}
+
 async function getKendaliSuratFromStorage() {
     let dbItems = [];
     let dbSuccess = false;
@@ -33,63 +62,47 @@ async function getKendaliSuratFromStorage() {
 
     let cacheItems = [];
     try {
-        const cached = JSON.parse(localStorage.getItem('sidimas_kendali_surat') || '[]');
-        if (Array.isArray(cached)) {
-            cacheItems = cached;
+        const scopedRaw = localStorage.getItem(getKendaliStorageKey());
+        const parsed = JSON.parse(scopedRaw || '[]');
+        if (Array.isArray(parsed)) {
+            cacheItems = parsed;
         }
     } catch (e) {
         cacheItems = [];
     }
 
-    // Gabungkan data dari cache localStorage dan localDB menggunakan Map ID
-    // Hanya naskah yang BELUM diagendakan (status !== 'diagendakan') yang dimasukkan ke kendali
-    const itemMap = new Map();
-
+    const cacheMap = new Map();
     cacheItems.forEach(item => {
         if (item && item.id && item.status !== 'diagendakan') {
-            itemMap.set(String(item.id), item);
+            cacheMap.set(String(item.id), item);
         }
     });
 
+    const itemMap = new Map();
     if (dbSuccess) {
+        // Ketika localDB tenant aktif tersedia, JANGAN menyuntikkan item yatim piatu dari cache lama agar surat sekolah lain tidak muncul.
         dbItems.forEach(item => {
             if (item && item.id) {
                 if (item.status === 'diagendakan') {
-                    // Bersihkan dari localDB jika ada sisa record diagendakan
                     try { localDB.kendaliSurat.delete(item.id).catch(() => {}); } catch (e) {}
-                    itemMap.delete(String(item.id));
                 } else {
-                    const existing = itemMap.get(String(item.id));
-                    if (existing) {
-                        itemMap.set(String(item.id), {
-                            ...existing,
-                            ...item,
-                            dataObj: (item.dataObj && Object.keys(item.dataObj).length > 0) ? item.dataObj : (existing.dataObj || {})
-                        });
-                    } else {
-                        itemMap.set(String(item.id), item);
-                    }
+                    const cachedSameId = cacheMap.get(String(item.id));
+                    itemMap.set(String(item.id), {
+                        ...(cachedSameId || {}),
+                        ...item,
+                        dataObj: (item.dataObj && Object.keys(item.dataObj).length > 0) ? item.dataObj : ((cachedSameId && cachedSameId.dataObj) || {})
+                    });
                 }
             }
         });
+    } else {
+        cacheMap.forEach((v, k) => itemMap.set(k, v));
     }
 
     kendaliSuratRows = Array.from(itemMap.values());
     kendaliSuratRows.sort((a, b) => new Date(b.waktuInput || 0) - new Date(a.waktuInput || 0));
 
-    // Sinkronkan kembali ke localStorage secara aman
-    try {
-        localStorage.setItem('sidimas_kendali_surat', JSON.stringify(kendaliSuratRows));
-    } catch (e) {
-        try {
-            const safeRows = kendaliSuratRows.map(r => {
-                const copy = { ...r };
-                if (copy.fileUrl && copy.fileUrl.length > 50000) delete copy.fileUrl;
-                return copy;
-            });
-            localStorage.setItem('sidimas_kendali_surat', JSON.stringify(safeRows));
-        } catch (e2) {}
-    }
+    persistKendaliCacheToStorage(kendaliSuratRows);
 
     return kendaliSuratRows;
 }
@@ -216,9 +229,7 @@ async function simpanKendaliRecord(record, syncOptions = {}) {
                 await localDB.kendaliSurat.delete(record.id);
             }
         } catch (e) {}
-        try {
-            localStorage.setItem('sidimas_kendali_surat', JSON.stringify(kendaliSuratRows));
-        } catch (e) {}
+        persistKendaliCacheToStorage(kendaliSuratRows);
         updateKendaliBadge();
         return;
     }
@@ -272,20 +283,8 @@ async function simpanKendaliRecord(record, syncOptions = {}) {
         console.warn('[Kendali Surat] Gagal simpan ke localDB:', e);
     }
 
-    // Simpan ke localStorage dengan penanganan kuota
-    try {
-        localStorage.setItem('sidimas_kendali_surat', JSON.stringify(kendaliSuratRows));
-    } catch (e) {
-        console.warn('[Kendali Surat] Quota localStorage terlampaui, simpan versi ringan:', e);
-        try {
-            const safeRows = kendaliSuratRows.map(r => {
-                const copy = { ...r };
-                if (copy.fileUrl && copy.fileUrl.length > 50000) delete copy.fileUrl;
-                return copy;
-            });
-            localStorage.setItem('sidimas_kendali_surat', JSON.stringify(safeRows));
-        } catch (e2) {}
-    }
+    // Simpan ke localStorage tenant-scoped dengan penanganan kuota
+    persistKendaliCacheToStorage(kendaliSuratRows);
 
     updateKendaliBadge();
 }
@@ -510,20 +509,32 @@ function renderTabelKendaliStaf(rows) {
         // 2. Tombol Unduh File DOCX
         actionBtns += `<button class="btn btn-sm btn-outline-secondary me-1 mb-1" title="Unduh DOCX" onclick="unduhDokumenKendali('${r.id}')"><i class="fas fa-download"></i></button>`;
 
-        // 3. Tombol Dinamis Sesuai Status
+        // 3. Tombol Dinamis Sesuai Status (+ Hapus Admin untuk semua status agar surat salah tetap bisa ditarik/dihapus)
+        const activeRole = (localStorage.getItem('sidimas_role') || 'admin').toLowerCase();
+        const isAdminRole = activeRole === 'admin';
         if (r.status === 'draft') {
             actionBtns += `<button class="btn btn-sm btn-outline-warning text-dark me-1 mb-1" title="Lanjutkan Edit Draft" onclick="editNaskahSuratRevisi('${r.id}')"><i class="fas fa-edit"></i></button>`;
             actionBtns += `<button class="btn btn-sm btn-primary me-1 mb-1" title="Ajukan ke Kepala Sekolah" onclick="ajukanTinjauSurat('${r.id}')"><i class="fas fa-paper-plane me-1"></i>Ajukan</button>`;
             actionBtns += `<button class="btn btn-sm btn-outline-danger mb-1" title="Hapus Draft" onclick="hapusKendaliSurat('${r.id}')"><i class="fas fa-trash"></i></button>`;
+        } else if (r.status === 'menunggu') {
+            if (isAdminRole) {
+                actionBtns += `<button class="btn btn-sm btn-outline-danger mb-1" title="Tarik &amp; Hapus Pengajuan Surat (Admin)" onclick="hapusKendaliSurat('${r.id}')"><i class="fas fa-trash me-1"></i>Hapus</button>`;
+            }
         } else if (r.status === 'revisi') {
             actionBtns += `<button class="btn btn-sm btn-warning text-dark fw-bold me-1 mb-1 shadow-sm" title="Edit Naskah Surat yang Perlu Direvisi" onclick="editNaskahSuratRevisi('${r.id}')"><i class="fas fa-edit me-1"></i>Edit Naskah</button>`;
             actionBtns += `<button class="btn btn-sm btn-danger me-1 mb-1" title="Lihat Catatan Revisi Kepala Sekolah" onclick="lihatCatatanRevisi('${r.id}')"><i class="fas fa-comment-dots me-1"></i>Catatan</button>`;
             actionBtns += `<button class="btn btn-sm btn-outline-primary mb-1" title="Ajukan Ulang Setelah Diedit" onclick="ajukanTinjauSurat('${r.id}', true)"><i class="fas fa-paper-plane me-1"></i>Ajukan Ulang</button>`;
+            if (isAdminRole) {
+                actionBtns += `<button class="btn btn-sm btn-outline-danger ms-1 mb-1" title="Hapus Surat (Admin)" onclick="hapusKendaliSurat('${r.id}')"><i class="fas fa-trash"></i></button>`;
+            }
         } else if (r.status === 'disetujui') {
             if (r.isTte && r.tteVerifyUrl) {
                 actionBtns += `<a class="btn btn-sm btn-outline-info me-1 mb-1" href="${escapeKendaliHtml(r.tteVerifyUrl)}" target="_blank" rel="noopener noreferrer" title="Buka Halaman Verifikasi TTE"><i class="fas fa-qrcode"></i></a>`;
             }
             actionBtns += `<button class="btn btn-sm btn-success mb-1" title="Masukkan ke Agenda Surat Keluar" onclick="agendakanSuratDisetujui('${r.id}')"><i class="fas fa-folder-plus me-1"></i>Agendakan</button>`;
+            if (isAdminRole) {
+                actionBtns += `<button class="btn btn-sm btn-outline-danger ms-1 mb-1" title="Hapus Surat (Admin)" onclick="hapusKendaliSurat('${r.id}')"><i class="fas fa-trash"></i></button>`;
+            }
         }
 
         html += `
@@ -1106,13 +1117,35 @@ async function hapusKendaliSurat(id) {
         return Swal.fire('Tidak Ada Koneksi', 'Menghapus data di web membutuhkan koneksi internet.', 'warning');
     }
 
+    const rows = await getKendaliSuratFromStorage();
+    const record = rows.find(r => String(r.id) === String(id)) || kendaliSuratRows.find(r => String(r.id) === String(id));
+    const status = (record && record.status) ? String(record.status).toLowerCase() : 'draft';
+    const activeRole = (localStorage.getItem('sidimas_role') || 'admin').toLowerCase();
+
+    if (status !== 'draft' && activeRole !== 'admin') {
+        return Swal.fire('Akses Terbatas', 'Hanya Admin yang dapat menghapus naskah surat yang sudah diajukan/diproses.', 'warning');
+    }
+
+    let modalTitle = 'Hapus Naskah Draft?';
+    let modalText = 'Naskah surat ini akan dihapus dari daftar kendali.';
+    if (status === 'menunggu') {
+        modalTitle = 'Tarik & Hapus Pengajuan Surat?';
+        modalText = 'Surat ini sudah berstatus Menunggu Tinjauan di akun Kepala Sekolah. Menghapusnya akan menarik surat dari daftar Kepala Sekolah maupun database agar Anda bisa membuat ulang surat yang benar.';
+    } else if (status === 'revisi') {
+        modalTitle = 'Hapus Naskah Perlu Revisi?';
+        modalText = 'Naskah surat beserta riwayat revisinya akan dihapus permanen dari Kendali Surat.';
+    } else if (status === 'disetujui') {
+        modalTitle = 'Hapus Surat yang Sudah Disetujui?';
+        modalText = 'Surat yang sudah disetujui/TTE ini akan dihapus permanen dari Kendali Surat & portal verifikasi.';
+    }
+
     const confirm = await Swal.fire({
-        title: 'Hapus Naskah Draft?',
-        text: 'Naskah surat ini akan dihapus dari daftar kendali.',
+        title: modalTitle,
+        text: modalText,
         icon: 'warning',
         showCancelButton: true,
         confirmButtonColor: '#dc3545',
-        confirmButtonText: 'Ya, Hapus',
+        confirmButtonText: 'Ya, Hapus Permanen',
         cancelButtonText: 'Batal'
     });
     if (!confirm.isConfirmed) return;
@@ -1144,11 +1177,11 @@ async function hapusKendaliSurat(id) {
     } catch (e) { }
 
     kendaliSuratRows = kendaliSuratRows.filter(r => String(r.id) !== String(id));
-    localStorage.setItem('sidimas_kendali_surat', JSON.stringify(kendaliSuratRows));
+    persistKendaliCacheToStorage(kendaliSuratRows);
     updateKendaliBadge();
 
-    Swal.fire({ icon: 'success', title: 'Terhapus', text: 'Naskah draft berhasil dihapus.', timer: 1500, showConfirmButton: false });
-    loadKendaliSuratTable('staf');
+    Swal.fire({ icon: 'success', title: 'Terhapus', text: 'Naskah surat berhasil dihapus dari daftar kendali.', timer: 1500, showConfirmButton: false });
+    loadKendaliSuratTable(activeRole === 'kepsek' ? 'kepsek' : 'staf');
 }
 
 async function unduhDokumenKendali(id) {
