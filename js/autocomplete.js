@@ -182,6 +182,9 @@
                         box.find('input[name="anNip"]').val(item.nip || '');
                         box.find('input[name="anPangkat"]').val(item.pangkatGol || '');
                         if (item.jabatan) box.find('input[name="anJabatan"]').val(item.jabatan);
+                    } else if (inp.name === 'baNotulis') {
+                        let card = $(inp).closest('.card');
+                        card.find('input[name="baNotulisNip"]').val(item.nip || '');
                     } else if (inp.name === 'baP1Nama') {
                         let card = $(inp).closest('.card');
                         card.find('input[name="baP1Nip"]').val(item.nip || '');
@@ -238,7 +241,7 @@
     }
 
     // ─── Daftar field selector ───────────────────────────────────────────
-    const PEGAWAI_FIELDS = 'input[name="tujuanNama"], input[name="kolSptNama[]"], input[name="kolSuketNama[]"], input[name="kepsekNama"], input[name="anNama"], input[name="baP1Nama"], input[name="baP2Nama"], input[name="kuasaPemberiNama"], input[name="kuasaPenerimaNama"]';
+    const PEGAWAI_FIELDS = 'input[name="tujuanNama"], input[name="kolSptNama[]"], input[name="kolSuketNama[]"], input[name="kepsekNama"], input[name="anNama"], input[name="baPimpinanRapat"], input[name="baNotulis"], input[name="baP1Nama"], input[name="baP2Nama"], input[name="kuasaPemberiNama"], input[name="kuasaPenerimaNama"]';
     const SISWA_FIELDS   = 'input[name="siswaNama"], input[name="kolSisNama[]"]';
 
     // ─── INPUT event (Keyboard typing) ──────────────────────────────────
