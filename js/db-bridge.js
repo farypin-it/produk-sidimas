@@ -67,8 +67,15 @@ if (isElectron) {
     let dbName = "SiDiMAS_DB";
     const urlParams = new URLSearchParams(window.location.search);
     let urlTenantId = (urlParams.get('id') || urlParams.get('tenant') || '').trim();
+    if (!urlTenantId && !urlParams.get('exec') && typeof localStorage !== 'undefined') {
+        const savedTenantSlug = (localStorage.getItem('sidimas_active_tenant') || '').trim();
+        if (savedTenantSlug) urlTenantId = savedTenantSlug;
+    }
     if (urlTenantId) {
         dbName = "SiDiMAS_DB_" + urlTenantId.toLowerCase();
+    } else if (urlParams.get('exec') && typeof localStorage !== 'undefined') {
+        const execSlug = String(urlParams.get('exec')).replace(/[^a-zA-Z0-9]/g, '').slice(-20);
+        if (execSlug) dbName = "SiDiMAS_DB_exec_" + execSlug;
     }
     localDB = new Dexie(dbName);
     localDB.version(1).stores({
@@ -199,6 +206,9 @@ function handleTenantSwitchIsolation(newApiUrl, newTenantSlug) {
             localStorage.removeItem('sidimas_role');
             localStorage.removeItem('sidimas_nama');
             localStorage.removeItem('sidimas_cache_ts');
+            localStorage.removeItem('sidimas_kendali_surat');
+            localStorage.removeItem('dasar_hukum_sidimas');
+            localStorage.removeItem('dasar_hukum_customized');
             localStorage.removeItem('sidimas_sop_pdf_url');
             localStorage.removeItem('sidimas_sop_pdf_meta');
             localStorage.removeItem('sidimas_sop_pdf_data');
