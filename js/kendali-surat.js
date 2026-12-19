@@ -758,6 +758,33 @@ async function bukaModalTinjauKepsek(id) {
     }
 }
 
+function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+        if (!blob) return reject(new Error('Berkas dokumen kosong.'));
+        if (typeof FileReader !== 'undefined') {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const res = String(reader.result || '');
+                const commaIdx = res.indexOf(',');
+                resolve(commaIdx !== -1 ? res.slice(commaIdx + 1) : res);
+            };
+            reader.onerror = () => reject(reader.error || new Error('Gagal mengonversi dokumen ke Base64.'));
+            reader.readAsDataURL(blob);
+            return;
+        }
+        blob.arrayBuffer().then(buf => {
+            const bytes = new Uint8Array(buf);
+            const chunkSize = 0x8000;
+            let bin = '';
+            for (let i = 0; i < bytes.length; i += chunkSize) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+            }
+            resolve(btoa(bin));
+        }).catch(reject);
+    });
+}
+window.blobToBase64 = blobToBase64;
+
 async function generateSha256Hex(rawInput) {
     const str = String(rawInput || '');
     try {
@@ -1492,6 +1519,10 @@ async function editNaskahSuratRevisi(id) {
     if (dataObj.modeSis) {
         $(`input[name="modeSis"][value="${dataObj.modeSis}"]`).prop('checked', true);
         if (typeof toggleModeSis === 'function') toggleModeSis();
+    }
+    if (dataObj.baMode) {
+        $(`input[name="baMode"][value="${dataObj.baMode}"]`).prop('checked', true);
+        if (typeof toggleModeBeritaAcara === 'function') toggleModeBeritaAcara(false);
     }
 
     // 10. Status Khusus Atas Nama (a.n.)
