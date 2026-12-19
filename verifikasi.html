@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verifikasi Keaslian TTE - SiDiMAS</title>
+    <link rel="icon" type="image/png" href="./logo.png">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
+    <style>
+        :root {
+            --bg-top: #0f172a;
+            --bg-mid: #1e3a8a;
+            --brand-accent: #10b981;
+            --card-radius: 20px;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            margin: 0;
+            background: linear-gradient(155deg, var(--bg-top) 0%, var(--bg-mid) 45%, #f1f5f9 45%, #e2e8f0 100%);
+            font-family: 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
+            color: #1e293b;
+            padding: 24px 12px 110px;
+        }
+
+        .verify-shell {
+            max-width: 560px;
+            margin: 0 auto;
+        }
+
+        .brand-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(255, 255, 255, 0.14);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-size: 0.78rem;
+            font-weight: 600;
+            letter-spacing: 0.4px;
+            margin-bottom: 14px;
+        }
+
+        .verify-card {
+            background: #ffffff;
+            border-radius: var(--card-radius);
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            overflow: hidden;
+            border: 1px solid rgba(226, 232, 240, 0.9);
+        }
+
+        .card-accent-top {
+            height: 7px;
+            background: linear-gradient(90deg, #059669 0%, #10b981 50%, #0d6efd 100%);
+        }
+
+        .card-accent-top.invalid {
+            background: linear-gradient(90deg, #dc2626 0%, #f97316 100%);
+        }
+
+        .kop-section {
+            padding: 24px 22px 16px;
+            border-bottom: 1px dashed #cbd5e1;
+            text-align: center;
+            background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+        }
+
+        .logos-row {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            margin-bottom: 12px;
+        }
+
+        .logos-row img {
+            height: 64px;
+            width: auto;
+            max-width: 78px;
+            object-fit: contain;
+        }
+
+        .nama-instansi {
+            font-size: 0.86rem;
+            font-weight: 700;
+            color: #475569;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .nama-opd {
+            font-size: 0.82rem;
+            font-weight: 600;
+            color: #64748b;
+            text-transform: uppercase;
+        }
+
+        .nama-sekolah {
+            font-size: 1.24rem;
+            font-weight: 800;
+            color: #0f172a;
+            text-transform: uppercase;
+            margin-top: 3px;
+            line-height: 1.25;
+        }
+
+        .status-banner {
+            margin: 18px 20px;
+            padding: 16px;
+            border-radius: 14px;
+            background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%);
+            border: 1px solid #6ee7b7;
+            text-align: center;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #059669;
+            color: #fff;
+            padding: 7px 16px;
+            border-radius: 999px;
+            font-weight: 700;
+            font-size: 0.85rem;
+            letter-spacing: 0.4px;
+            box-shadow: 0 4px 12px rgba(5, 150, 105, 0.28);
+            margin-bottom: 8px;
+        }
+
+        .status-desc {
+            font-size: 0.82rem;
+            color: #065f46;
+            font-weight: 600;
+            margin: 0;
+            line-height: 1.45;
+        }
+
+        .meta-section {
+            padding: 0 20px 22px;
+        }
+
+        .meta-box {
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 16px 18px;
+        }
+
+        .meta-title {
+            font-size: 0.88rem;
+            font-weight: 700;
+            color: #1e40af;
+            border-bottom: 1px solid #cbd5e1;
+            padding-bottom: 10px;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .meta-item {
+            padding: 7px 0;
+            border-bottom: 1px dashed #e2e8f0;
+        }
+
+        .meta-item:last-child {
+            border-bottom: none;
+            padding-bottom: 0;
+        }
+
+        .meta-label {
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            color: #64748b;
+            margin-bottom: 2px;
+        }
+
+        .meta-val {
+            font-size: 0.96rem;
+            font-weight: 600;
+            color: #0f172a;
+            word-break: break-word;
+        }
+
+        .meta-val.nomor {
+            color: #b91c1c;
+            font-weight: 700;
+            font-size: 1.02rem;
+        }
+
+        .hash-box {
+            background: #fff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 9px 12px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.82rem;
+            color: #be185d;
+            letter-spacing: 0.8px;
+            word-break: break-all;
+            margin-top: 4px;
+        }
+
+        .action-bar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.96);
+            backdrop-filter: blur(10px);
+            border-top: 1px solid #e2e8f0;
+            box-shadow: 0 -8px 25px rgba(15, 23, 42, 0.12);
+            padding: 12px 16px;
+            z-index: 1050;
+        }
+
+        .action-bar-inner {
+            max-width: 560px;
+            margin: 0 auto;
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .hide {
+            display: none !important;
+        }
+
+        .loading-box {
+            background: #fff;
+            border-radius: var(--card-radius);
+            padding: 54px 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+        }
+
+        .error-card {
+            background: #fff;
+            border-radius: var(--card-radius);
+            overflow: hidden;
+            box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+            text-align: center;
+        }
+
+        .preview-iframe {
+            width: 100%;
+            height: 75vh;
+            border: none;
+            background: #f8fafc;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="verify-shell">
+        <div class="text-center">
+            <span class="brand-pill">
+                <i class="fas fa-shield-alt text-warning"></i>
+                <span>HALAMAN VERIFIKASI TTE DOKUMEN &bull; SiDiMAS</span>
+            </span>
+        </div>
+
+        <!-- SCREEN 1: LOADING -->
+        <div id="loading-screen" class="loading-box">
+            <div class="spinner-border text-primary" style="width: 3rem; height: 3rem;" role="status"></div>
+            <h5 class="mt-3 fw-bold text-dark">Memverifikasi Keaslian Dokumen...</h5>
+            <p class="text-muted small mb-0" id="loading-tenant-info">Menghubungi server sekolah terdaftar</p>
+        </div>
+
+        <!-- SCREEN 2: ERROR / INVALID -->
+        <div id="error-screen" class="error-card hide">
+            <div class="card-accent-top invalid"></div>
+            <div class="p-4 p-md-5">
+                <div class="text-danger mb-3"><i class="fas fa-times-circle fa-4x"></i></div>
+                <h4 class="fw-bold text-danger mb-2">Verifikasi Gagal / Tidak Valid</h4>
+                <p id="error-msg" class="text-secondary mb-3">Dokumen tidak ditemukan atau QR Code tidak valid.</p>
+                <div class="small text-muted bg-light rounded p-2 border" id="error-meta"></div>
+            </div>
+        </div>
+
+        <!-- SCREEN 3: VALID RESULT -->
+        <div id="result-screen" class="verify-card hide">
+            <div class="card-accent-top"></div>
+
+            <div class="kop-section">
+                <div class="logos-row hide" id="logos-wrapper">
+                    <img id="v-logo1" src="" alt="Logo Instansi" class="hide">
+                    <img id="v-logo2" src="" alt="Logo Sekolah" class="hide">
+                </div>
+                <div class="nama-instansi" id="v-instansi">-</div>
+                <div class="nama-opd hide" id="v-opd"></div>
+                <div class="nama-sekolah" id="v-sekolah">-</div>
+                <div class="small text-muted mt-1 hide" id="v-npsn"></div>
+            </div>
+
+            <div class="status-banner">
+                <div class="status-pill">
+                    <i class="fas fa-check-circle"></i>
+                    <span>DOKUMEN SAH &amp; TERVERIFIKASI</span>
+                </div>
+                <p class="status-desc">
+                    Naskah surat ini terdaftar resmi dan telah ditandatangani secara elektronik (TTE) melalui aplikasi
+                    SiDiMAS sekolah terkait.
+                </p>
+            </div>
+
+            <div class="meta-section">
+                <div class="meta-box">
+                    <div class="meta-title">
+                        <i class="fas fa-file-signature"></i>
+                        <span>Informasi Dokumen &amp; Penandatangan</span>
+                    </div>
+
+                    <div class="meta-item">
+                        <div class="meta-label">Nomor Surat</div>
+                        <div class="meta-val nomor" id="v-nomor">-</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Jenis &amp; Perihal Surat</div>
+                        <div class="meta-val" id="v-perihal">-</div>
+                        <div class="small text-primary fw-semibold mt-1" id="v-jenis"></div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Tanggal Surat / Tujuan</div>
+                        <div class="meta-val" id="v-tgl-tujuan">-</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Ditandatangani Secara Elektronik Oleh</div>
+                        <div class="meta-val text-primary" id="v-nama">-</div>
+                        <div class="small text-dark fw-semibold" id="v-jabatan">Kepala Sekolah</div>
+                        <div class="small text-dark" id="v-pangkat"></div>
+                        <div class="small text-muted" id="v-nip">NIP. -</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Unit Kerja</div>
+                        <div class="meta-val" id="v-sekolah-ttd">-</div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label">Waktu Pembubuhan TTE</div>
+                        <div class="meta-val text-success">
+                            <i class="far fa-clock me-1"></i><span id="v-waktu">-</span>
+                        </div>
+                    </div>
+                    <div class="meta-item">
+                        <div class="meta-label"><i class="fas fa-fingerprint me-1 text-success"></i>Sidik Jari Digital
+                            (SHA-256)</div>
+                        <div class="hash-box" id="v-hash">-</div>
+                    </div>
+                </div>
+
+                <div class="text-center text-muted mt-3" style="font-size: 0.74rem;">
+                    &copy; 2026 SiDiMAS Verification System &bull; Tenant: <span id="v-tenant-badge"
+                        class="fw-bold">-</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BOTTOM ACTION BAR (KHUSUS SURAT YANG DIBERI TTE DAN PUNYA SALINAN DIGITAL) -->
+    <div id="action-bar" class="action-bar hide">
+        <div class="action-bar-inner">
+            <button type="button" id="btn-lihat-surat"
+                class="btn btn-primary btn-lg flex-grow-1 fw-bold rounded-pill shadow-sm"
+                onclick="bukaPreviewSuratDigital()">
+                <i class="fas fa-file-pdf me-2"></i>LIHAT SURAT DIGITAL
+            </button>
+            <a href="#" id="btn-buka-tab" target="_blank" rel="noopener noreferrer"
+                class="btn btn-outline-primary btn-lg rounded-pill fw-semibold" title="Buka di Tab Baru">
+                <i class="fas fa-external-link-alt"></i>
+            </a>
+        </div>
+    </div>
+
+    <!-- MODAL PRATINJAU SURAT DIGITAL -->
+    <div class="modal fade" id="modalSuratDigital" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-xl modal-dialog-centered">
+            <div class="modal-content rounded-4 overflow-hidden">
+                <div class="modal-header bg-primary text-white py-2 px-3">
+                    <h6 class="modal-title fw-bold mb-0"><i class="fas fa-file-contract me-2"></i>Salinan Surat Digital
+                        Resmi (TTE)</h6>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body p-0">
+                    <iframe id="iframeSuratDigital" class="preview-iframe" title="Pratinjau Surat Digital"></iframe>
+                </div>
+                <div class="modal-footer py-2 bg-light justify-content-between">
+                    <small class="text-muted">Jika pratinjau tidak muncul di browser HP, klik Buka di Tab Baru.</small>
+                    <div class="d-flex gap-2">
+                        <a id="modalBtnOpenTab" href="#" target="_blank" rel="noopener noreferrer"
+                            class="btn btn-sm btn-primary"><i class="fas fa-external-link-alt me-1"></i>Buka di Tab
+                            Baru</a>
+                        <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Tutup</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="js/tenants-config.js"></script>
+    <script>
+        let verifiedFileUrl = '';
+
+        function escapeText(v) {
+            return String(v === undefined || v === null ? '' : v);
+        }
+
+        function formatWaktuTtd(raw) {
+            if (!raw) return '-';
+            const clean = String(raw).replace(/<br\s*\/?>/gi, ' ').trim();
+            const d = new Date(clean);
+            if (!isNaN(d.getTime())) {
+                return d.toLocaleString('id-ID', {
+                    day: '2-digit', month: 'long', year: 'numeric',
+                    hour: '2-digit', minute: '2-digit', second: '2-digit'
+                }) + ' WIB';
+            }
+            return clean;
+        }
+
+        function normalizeDrivePreviewUrl(url) {
+            const s = String(url || '').trim();
+            if (!s || s === '-') return '';
+            const match = s.match(/\/d\/([a-zA-Z0-9_-]+)/) || s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+            if (match && match[1]) {
+                return 'https://drive.google.com/file/d/' + match[1] + '/preview';
+            }
+            return /^https?:\/\//i.test(s) ? s : '';
+        }
+
+        document.addEventListener('DOMContentLoaded', async () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const idSurat = (urlParams.get('id') || urlParams.get('surat') || '').trim();
+            const tenantParam = (urlParams.get('tenant') || urlParams.get('t') || '').trim();
+            const execParam = (urlParams.get('exec') || '').trim();
+            const hashParam = (urlParams.get('h') || urlParams.get('hash') || '').trim();
+
+            const tenantInfoEl = document.getElementById('loading-tenant-info');
+            if (tenantParam) {
+                tenantInfoEl.textContent = 'Menghubungkan server sekolah: ' + tenantParam.toUpperCase();
+            }
+
+            if (!idSurat) {
+                tampilkanError('ID Dokumen tidak ditemukan pada tautan. Harap pindai (scan) langsung dari QR Code pada naskah surat resmi.', { tenantParam, idSurat: '-' });
+                return;
+            }
+
+            // Selesaikan backend GAS per tenant secara dinamis (multi-tenant)
+            let resolved = { url: '', tenant: '', registered: false };
+            if (typeof resolveBackendByTenantOrExec === 'function') {
+                resolved = resolveBackendByTenantOrExec(tenantParam, execParam);
+            }
+
+            // Backward-compatible fallback: jika tenant kosong & exec kosong, pakai default tenant terdaftar
+            if (!resolved.url && !tenantParam && typeof SIDIMAS_BACKENDS !== 'undefined' && typeof SIDIMAS_DEFAULT_TENANT !== 'undefined') {
+                resolved = { url: SIDIMAS_BACKENDS[SIDIMAS_DEFAULT_TENANT] || '', tenant: SIDIMAS_DEFAULT_TENANT, registered: true };
+            }
+
+            if (!resolved.url) {
+                tampilkanError(
+                    tenantParam
+                        ? `ID Sekolah / Tenant "${tenantParam}" tidak terdaftar di portal verifikasi.`
+                        : 'Endpoint server sekolah tidak valid atau belum ditentukan pada QR Code.',
+                    { tenantParam: tenantParam || '-', idSurat }
+                );
+                return;
+            }
+
+            document.getElementById('v-tenant-badge').textContent = (resolved.tenant || 'custom').toUpperCase();
+
+            try {
+                const response = await fetch(resolved.url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain' },
+                    body: JSON.stringify({
+                        action: 'getValidasiData',
+                        payload: { id: idSurat, tenant: resolved.tenant, hash: hashParam }
+                    }),
+                    redirect: 'follow'
+                });
+                const rawText = await response.text();
+                let res;
+                try {
+                    res = JSON.parse(rawText);
+                } catch (_) {
+                    throw new Error('Server sekolah mengembalikan respons tidak valid. Pastikan backend kode.gs sudah versi terbaru & ter-deploy.');
+                }
+
+                if (res && res.success && res.data && res.data.isTte === true) {
+                    renderData(res.data, resolved.tenant);
+                } else {
+                    tampilkanError((res && res.message) || 'Dokumen tidak terverifikasi TTE atau tidak ditemukan di server sekolah.', { tenantParam: resolved.tenant || tenantParam, idSurat });
+                }
+            } catch (err) {
+                tampilkanError(err && err.message ? err.message : 'Gagal terhubung ke server verifikasi sekolah. Silakan coba beberapa saat lagi.', { tenantParam: resolved.tenant || tenantParam, idSurat });
+            }
+        });
+
+        function renderData(data, tenantSlug) {
+            document.getElementById('loading-screen').classList.add('hide');
+            document.getElementById('result-screen').classList.remove('hide');
+
+            let hasLogo = false;
+            if (data.logoInstansi && String(data.logoInstansi).length > 20) {
+                const l1 = document.getElementById('v-logo1');
+                l1.src = data.logoInstansi;
+                l1.classList.remove('hide');
+                hasLogo = true;
+            }
+            if (data.logoSekolah && String(data.logoSekolah).length > 20) {
+                const l2 = document.getElementById('v-logo2');
+                l2.src = data.logoSekolah;
+                l2.classList.remove('hide');
+                hasLogo = true;
+            }
+            if (hasLogo) document.getElementById('logos-wrapper').classList.remove('hide');
+
+            document.getElementById('v-instansi').textContent = escapeText(data.namaInstansi || 'INSTANSI PENDIDIKAN');
+            if (data.namaOpd) {
+                const opdEl = document.getElementById('v-opd');
+                opdEl.textContent = data.namaOpd;
+                opdEl.classList.remove('hide');
+            }
+            document.getElementById('v-sekolah').textContent = escapeText(data.namaSekolah || 'SEKOLAH');
+            if (data.npsnSekolah) {
+                const npsnEl = document.getElementById('v-npsn');
+                npsnEl.textContent = 'NPSN: ' + data.npsnSekolah;
+                npsnEl.classList.remove('hide');
+            }
+
+            const noParts = escapeText(data.noSurat || '-').split('/');
+            const vNomor = document.getElementById('v-nomor');
+            vNomor.innerHTML = '';
+            noParts.forEach((p, idx) => {
+                if (idx > 0) {
+                    vNomor.appendChild(document.createTextNode('/'));
+                    vNomor.appendChild(document.createElement('wbr'));
+                }
+                vNomor.appendChild(document.createTextNode(p));
+            });
+
+            document.getElementById('v-perihal').textContent = escapeText(data.perihal || '-');
+            document.getElementById('v-jenis').textContent = escapeText(data.jenisSurat || '');
+            const tglStr = escapeText(data.tglSurat || '-');
+            const tujStr = escapeText(data.tujuan || '-');
+            document.getElementById('v-tgl-tujuan').textContent = `${tglStr}  •  Tujuan: ${tujStr}`;
+
+            document.getElementById('v-nama').textContent = escapeText(data.namaKepsek || '-');
+            document.getElementById('v-jabatan').textContent = escapeText(data.jabatanKepsek || 'Kepala Sekolah');
+            const pangkatEl = document.getElementById('v-pangkat');
+            const cleanPangkat = escapeText(data.pangkatKepsek || '').trim();
+            if (cleanPangkat && cleanPangkat !== '-') {
+                pangkatEl.textContent = cleanPangkat;
+                pangkatEl.classList.remove('hide');
+            } else {
+                pangkatEl.classList.add('hide');
+            }
+            document.getElementById('v-nip').textContent = data.nipKepsek ? ('NIP. ' + data.nipKepsek) : 'NIP. -';
+            document.getElementById('v-sekolah-ttd').textContent = escapeText(data.namaSekolah || '-');
+            document.getElementById('v-waktu').textContent = formatWaktuTtd(data.waktuTtd);
+            document.getElementById('v-hash').textContent = escapeText(data.sidikJari || '-');
+            if (tenantSlug) {
+                document.getElementById('v-tenant-badge').textContent = tenantSlug.toUpperCase();
+            }
+
+            // Tombol Lihat Surat Digital HANYA ditampilkan jika benar-benar bertanda TTE & ada berkas digital
+            verifiedFileUrl = normalizeDrivePreviewUrl(data.pdfUrl || data.fileUrl);
+            if (data.isTte === true && verifiedFileUrl) {
+                document.getElementById('action-bar').classList.remove('hide');
+                const openTabUrl = escapeText(data.pdfDownloadUrl || data.fileUrl || verifiedFileUrl);
+                document.getElementById('btn-buka-tab').href = openTabUrl;
+                document.getElementById('modalBtnOpenTab').href = openTabUrl;
+            }
+        }
+
+        function bukaPreviewSuratDigital() {
+            if (!verifiedFileUrl) return;
+            document.getElementById('iframeSuratDigital').src = verifiedFileUrl;
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('modalSuratDigital')).show();
+        }
+
+        function tampilkanError(pesan, info) {
+            document.getElementById('loading-screen').classList.add('hide');
+            document.getElementById('action-bar').classList.add('hide');
+            document.getElementById('error-screen').classList.remove('hide');
+            document.getElementById('error-msg').textContent = pesan;
+            if (info) {
+                document.getElementById('error-meta').textContent = `Tenant: ${info.tenantParam || '-'} | ID Dokumen: ${info.idSurat || '-'}`;
+            }
+        }
+    </script>
+</body>
+
+</html>
