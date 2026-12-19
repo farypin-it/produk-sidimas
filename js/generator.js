@@ -1491,8 +1491,8 @@ function formatHariRentangIndo(tglMulai, tglSelesai) {
 }
 
 /* ── INJEKSI KOP SURAT OFFLINE (Tanpa library, murni DOCX XML) ── */
-function injectKopSuratOffline(zip, s) {
-    const EMU = 685800; // 75px * 9144 EMU/pixel
+function injectKopSuratOffline(zip, s, forceLandscape = false) {
+    const EMU = 640080; // ~70px * 9144 EMU/pixel agar proporsional dan rapi
 
     // Konversi base64 ke Uint8Array untuk dimasukkan ke zip
     function b64ToBytes(b64) {
@@ -1536,46 +1536,97 @@ function injectKopSuratOffline(zip, s) {
 
     zip.file('word/_rels/document.xml.rels', relsStr);
 
-    // Helper: paragraf tengah dengan teks
-    function pTxt(text, bold, sz) {
+    let xmlStr = zip.file('word/document.xml').asText();
+    const isDocLandscape = Boolean(forceLandscape) || /w:orient="landscape"/i.test(xmlStr);
+    const lenBonus = isDocLandscape ? 14 : 0;
+
+    // Helper: paragraf tengah kop yang rapat & rapi
+    function pTxt(text, bold, sz, afterSp = 12) {
         if (!text) return '';
-        const b = bold ? '<w:b/>' : '';
-        return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:before="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${b}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t></w:r></w:p>`;
+        const b = bold ? '<w:b/><w:bCs/>' : '';
+        return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="${afterSp}" w:before="0" w:line="220" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${b}<w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr><w:t xml:space="preserve">${text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')}</w:t></w:r></w:p>`;
     }
 
-    // Susun konten teks kop (Font Arial: Instansi 13px/sz=26, OPD 13px/sz=26 jika ada, Sekolah 16px/sz=32, Alamat 8px/sz=16)
+    const cleanInstansi = String(s.nama_instansi || '').trim().toUpperCase();
+    const cleanOpd = String(s.nama_opd || '').trim().toUpperCase();
+    const cleanSekolah = String(s.nama_sekolah || '').trim().toUpperCase();
+    const cleanAlamat = String(s.alamat_sekolah || '').trim();
+
+    // Penyesuaian ukuran font otomatis agar instansi & nama sekolah tampil sebaris (kecuali sangat panjang)
+    const szInstansi = cleanInstansi.length <= (38 + lenBonus) ? 26 : (cleanInstansi.length <= (48 + lenBonus) ? 24 : 22);
+    const szOpd = cleanOpd.length <= (40 + lenBonus) ? 24 : (cleanOpd.length <= (50 + lenBonus) ? 22 : 20);
+    const szSekolah = cleanSekolah.length <= (28 + lenBonus) ? 32 : (cleanSekolah.length <= (35 + lenBonus) ? 28 : (cleanSekolah.length <= (44 + lenBonus) ? 24 : 22));
+    const szAlamat = cleanAlamat.length <= (64 + lenBonus) ? 18 : (cleanAlamat.length <= (82 + lenBonus) ? 16 : 14);
+
     let tengah = '';
-    if (s.nama_instansi && s.nama_instansi.trim() !== '') tengah += pTxt((s.nama_instansi).toUpperCase(), true, 26);
-    if (s.nama_opd && s.nama_opd.trim() !== '') tengah += pTxt((s.nama_opd).toUpperCase(), true, 26);
-    if (s.nama_sekolah && s.nama_sekolah.trim() !== '') tengah += pTxt((s.nama_sekolah).toUpperCase(), true, 32);
-    if (s.alamat_sekolah && s.alamat_sekolah.trim() !== '') tengah += pTxt(s.alamat_sekolah, false, 16);
-    const kontak = [
-        s.telp_sekolah && ('Telp: ' + s.telp_sekolah),
-        s.email_sekolah && ('Email: ' + s.email_sekolah),
-        s.website_sekolah && ('Website: ' + s.website_sekolah)
-    ].filter(Boolean).join(' | ');
-    if (kontak) tengah += pTxt(kontak, false, 16);
+    if (cleanInstansi) tengah += pTxt(cleanInstansi, true, szInstansi, 10);
+    if (cleanOpd) tengah += pTxt(cleanOpd, true, szOpd, 10);
+    if (cleanSekolah) tengah += pTxt(cleanSekolah, true, szSekolah, 20);
+    if (cleanAlamat) tengah += pTxt(cleanAlamat, false, szAlamat, 10);
+
+    const kontakParts = [
+        s.telp_sekolah && String(s.telp_sekolah).trim() && ('Telp: ' + String(s.telp_sekolah).trim()),
+        s.email_sekolah && String(s.email_sekolah).trim() && ('Email: ' + String(s.email_sekolah).trim()),
+        s.website_sekolah && String(s.website_sekolah).trim() && ('Website: ' + String(s.website_sekolah).trim())
+    ].filter(Boolean);
+    if (kontakParts.length > 0) {
+        const joinedKontak = kontakParts.join(' | ');
+        if (joinedKontak.length <= (84 + lenBonus)) {
+            tengah += pTxt(joinedKontak, false, 16, 0);
+        } else if (joinedKontak.length <= (100 + lenBonus)) {
+            tengah += pTxt(joinedKontak, false, 14, 0);
+        } else if (kontakParts.length === 3) {
+            // Pecah rapi pada batas pemisah bila 3 kontak terlalu panjang, bukan terpotong di tengah label
+            const line1 = kontakParts[0] + ' | ' + kontakParts[1];
+            const line2 = kontakParts[2];
+            tengah += pTxt(line1, false, line1.length <= (84 + lenBonus) ? 16 : 14, 8);
+            tengah += pTxt(line2, false, line2.length <= (84 + lenBonus) ? 16 : 14, 0);
+        } else {
+            tengah += pTxt(joinedKontak, false, 14, 0);
+        }
+    }
+
+    const totalDxa = isDocLandscape ? 15000 : 9600;
+    const hasAnyLogo = Boolean(rId1 || rId2);
+    // Skala OOXML w:type="pct" adalah per-50 persen (5000 = 100%); 650/3700/650 = 13%/74%/13% agar kolom tengah lebar penuh
+    const sidePct = hasAnyLogo ? 650 : 0;
+    const midPct = 5000 - (sidePct * 2);
+    const sideDxa = hasAnyLogo ? Math.round(totalDxa * 0.13) : 0;
+    const midDxa = totalDxa - (sideDxa * 2);
 
     const buildKopTableXml = (pic1Id, pic2Id) => {
-        const l1 = rId1 ? `<w:p><w:pPr><w:jc w:val="left"/><w:spacing w:after="0" w:before="0"/></w:pPr><w:r>${makeDrawXml(rId1, pic1Id)}</w:r></w:p>` : `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>`;
-        const l2 = rId2 ? `<w:p><w:pPr><w:jc w:val="right"/><w:spacing w:after="0" w:before="0"/></w:pPr><w:r>${makeDrawXml(rId2, pic2Id)}</w:r></w:p>` : `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>`;
-        return `<w:tbl>` +
-            `<w:tblPr>` +
-            `<w:tblW w:w="5000" w:type="pct"/>` +
-            `<w:tblBorders><w:bottom w:val="single" w:sz="18" w:space="0" w:color="000000"/></w:tblBorders>` +
-            `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/></w:tblCellMar>` +
-            `</w:tblPr>` +
+        const tblBorders = `<w:tblBorders>` +
+            `<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+            `<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+            `<w:bottom w:val="double" w:sz="12" w:space="0" w:color="000000"/>` +
+            `<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+            `<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+            `<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+            `</w:tblBorders>`;
+        const tblPr = `<w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:jc w:val="center"/>` +
+            `<w:tblLayout w:type="fixed"/>${tblBorders}` +
+            `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="70" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar></w:tblPr>`;
+
+        if (!hasAnyLogo) {
+            return `<w:tbl>${tblPr}<w:tblGrid><w:gridCol w:w="${totalDxa}"/></w:tblGrid><w:tr>` +
+                `<w:tc><w:tcPr><w:tcW w:w="5000" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${tengah || '<w:p/>'}</w:tc>` +
+                `</w:tr></w:tbl><w:p><w:pPr><w:spacing w:after="60" w:before="0"/></w:pPr></w:p>`;
+        }
+
+        const l1 = rId1 ? `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:before="0"/></w:pPr><w:r>${makeDrawXml(rId1, pic1Id)}</w:r></w:p>` : `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>`;
+        const l2 = rId2 ? `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="0" w:before="0"/></w:pPr><w:r>${makeDrawXml(rId2, pic2Id)}</w:r></w:p>` : `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr></w:p>`;
+        return `<w:tbl>${tblPr}` +
+            `<w:tblGrid><w:gridCol w:w="${sideDxa}"/><w:gridCol w:w="${midDxa}"/><w:gridCol w:w="${sideDxa}"/></w:tblGrid>` +
             `<w:tr>` +
-            `<w:tc><w:tcPr><w:tcW w:w="15" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${l1}</w:tc>` +
-            `<w:tc><w:tcPr><w:tcW w:w="70" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${tengah || '<w:p/>'}` + `</w:tc>` +
-            `<w:tc><w:tcPr><w:tcW w:w="15" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${l2}</w:tc>` +
+            `<w:tc><w:tcPr><w:tcW w:w="${sidePct}" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${l1}</w:tc>` +
+            `<w:tc><w:tcPr><w:tcW w:w="${midPct}" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${tengah || '<w:p/>'}</w:tc>` +
+            `<w:tc><w:tcPr><w:tcW w:w="${sidePct}" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>${l2}</w:tc>` +
             `</w:tr></w:tbl>` +
             `<w:p><w:pPr><w:spacing w:after="60" w:before="0"/></w:pPr></w:p>`;
     };
 
     // Suntikkan di awal <w:body> dan pada penanda halaman ke-2 jika ada
     const kopXml = buildKopTableXml(901, 902);
-    let xmlStr = zip.file('word/document.xml').asText();
     const bodyMatch = xmlStr.match(/<w:body[^>]*>/);
     if (bodyMatch) {
         const idx = xmlStr.indexOf(bodyMatch[0]) + bodyMatch[0].length;
@@ -1672,7 +1723,8 @@ function submitGenerate(e) {
 
             // ── INJEKSI KOP SURAT OTOMATIS (Tanpa library tambahan) ──
             if (dataObj.tanpaKop !== 'ya') {
-                try { injectKopSuratOffline(zip, sKop); } catch (e) { console.error("Gagal injeksi kop", e); }
+                const isLampLandscapeKop = isLampiranBox && ((dataObj.orientasiHalaman || $('#box-lampiran select[name="orientasiHalaman"]').val()) === 'landscape');
+                try { injectKopSuratOffline(zip, sKop, isLampLandscapeKop); } catch (e) { console.error("Gagal injeksi kop", e); }
             }
 
 
@@ -2005,7 +2057,8 @@ async function generateDocxBlob(templateName) {
     if (sStrKop) { try { sKop = JSON.parse(sStrKop); } catch (e) { } }
 
     if (!tanpaKop) {
-        try { injectKopSuratOffline(zip, sKop); } catch (e) {}
+        const isLampLandscapeKop = Boolean(templateName && /lampiran/i.test(templateName)) && ($('#box-lampiran select[name="orientasiHalaman"]').val() === 'landscape');
+        try { injectKopSuratOffline(zip, sKop, isLampLandscapeKop); } catch (e) {}
     }
 
     const rawArray = $('#formGen').serializeArray();
